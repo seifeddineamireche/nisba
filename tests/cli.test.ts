@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { main, type CliDeps } from '../src/cli.js';
+import { VERSION } from '../src/version.js';
+import { apiPage, commonsWith, json, stubFetch } from './helpers.js';
+
+interface Run {
+  code: number;
+  out: string;
+  err: string;
+}
+
+async function run(args: string[], deps: Partial<CliDeps> = {}): Promise<Run> {
+  let out = '';
+  let err = '';
+  const code = await main(args, {
+    stdout: (text) => void (out += text),
+    stderr: (text) => void (err += text),
+    fetch: commonsWith(apiPage(), apiPage({ Artist: undefined }, 'File:Nobody.jpg'), apiPage({ Restrictions: 'trademarked' }, 'File:Logo.svg')).fetch,
+    readFile: async () => PAGE,
+    readStdin: async () => PAGE,
+    retryDelayMs: 1,
+    ...deps
+  });
+  return { code, out, err };
+}
+
+const PAGE = '<img src="https://upload.wikimedia.org/wikipedia/commons/a/ab/Old_mill.jpg">';
+
+test('has the version of the package', async () => {
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+  assert.equal(VERSION, version);
+  assert.deepEqual(await run(['--version']), { code: 0, out: `${version}\n`, err: '' });
+});
+
+test('explains every option in the help', async () => {
+  const { code, out } = await run(['-h']);
+  assert.equal(code, 0);
+  for (const option of ['format', 'lang', 'no-title', 'changes', 'author', 'file', 'user-agent', 'timeout', 'help', 'version']) {
+    assert.ok(out.includes(`--${option}`), option);
+  }
+  for (const line of out.split('\n')) assert.ok(line.length <= 80, line);
+});
+
+test('writes one credit per line, and the notes elsewhere', async () => {
+  const { code, out, err } = await run(['Old mill.jpg', 'File:Logo.svg', '--no-title', '--changes', 'cropped']);
+  assert.equal(code, 0);
+  assert.equal(out.split('\n').length, 3);
+  assert.match(out, /^Amina B\., CC BY-SA 4\.0 \(.*\), changes: cropped\n/);
+  assert.match(err, /^note: File:Logo\.svg: It shows a trademark/);
+});
+
+test('exits with 1 when a credit cannot be written, and still writes the others', async () => {
+  const { code, out, err } = await run(['Nobody.jpg', 'Gone.jpg', 'Old mill.jpg']);
+  assert.equal(code, 1);
+  assert.match(out, /^"Old mill" by Amina B\..*\n$/);
+  assert.match(err, /No credit line for "File:Nobody\.jpg"[^\n]*\nnisba: Wikimedia Commons has no file named "File:Gone\.jpg"\n$/);
+  assert.match((await run(['Nobody.jpg', '--author', 'Karim'])).out, /by Karim/);
+});
+
+test('writes JSON', async () => {
+  const { code, out } = await run(['Old mill.jpg', 'Gone.jpg', '--format', 'json', '--lang', 'fr']);
+  assert.equal(code, 1);
+  const [mill, gone] = JSON.parse(out) as { input: string; line: string | null; error: string | null; credit: { file: string } | null }[];
+  assert.match(mill?.line ?? '', /^« Old mill » par Amina B\./);
+  assert.equal(mill?.credit?.file, 'File:Old mill.jpg');
+  assert.deepEqual([gone?.line, gone?.credit], [null, null]);
+  assert.match(gone?.error ?? '', /no file named/);
+});
+
+test('checks a page from a file, from stdin and from the web', async () => {
+  const asked: string[] = [];
+  const commons = commonsWith(apiPage());
+  const web: Partial<CliDeps> = {
+    readFile: async (path) => (asked.push(path), PAGE),
+    fetch: async (input, init) => {
+      if (String(input).startsWith('https://blog.example/')) {
+        asked.push(`${String(input)} ${new Headers(init?.headers).get('user-agent')?.split('/')[0]}`);
+        return new Response(Buffer.from(`${PAGE}<p>caf\xe9`, 'latin1'), { headers: { 'content-type': 'text/html; charset=ISO-8859-1' } });
+      }
+      return commons.fetch(input, init);
+    }
+  };
+  const { code, out } = await run(['check', 'post.html', '-', 'https://blog.example/post', '--lang', 'ar'], web);
+  assert.equal(code, 1);
+  assert.deepEqual(asked, ['post.html', 'https://blog.example/post nisba']);
+  assert.equal(out.match(/ {2}MISSING {2}File:Old mill\.jpg\n {11}missing: the author, the licence, a link to the file on Commons\n {11}add: «<a href=/g)?.length, 3);
+});
+
+test('reports pages that are right, empty or wrong', async () => {
+  const good = `${PAGE}Amina B. <a href="https://creativecommons.org/licenses/by-sa/4.0/">x</a><a href="https://commons.wikimedia.org/wiki/File:Old_mill.jpg">y</a>`;
+  const page = (html: string): Partial<CliDeps> => ({ readFile: async () => html });
+  assert.deepEqual(await run(['check', 'a.html'], page(good)), { code: 0, out: 'a.html\n  ok       File:Old mill.jpg\n', err: '' });
+  assert.deepEqual(await run(['check', 'a.html'], page('<p>')), { code: 0, out: 'a.html\n  No image from Wikimedia Commons found.\n', err: '' });
+  const bad = await run(['check', 'a.html', '--file', 'Nobody.jpg', '--file', 'x'], page('<img src="https://upload.wikimedia.org/wikipedia/en/a/ab/P%1B.jpg">'));
+  assert.equal(bad.code, 1);
+  assert.match(bad.out, /MISSING {2}File:Nobody\.jpg\n.*\n {11}It does not say who made it/);
+  assert.match(bad.out, /CHECK {4}https:\/\/upload\.wikimedia\.org\/wikipedia\/en\//);
+  assert.match(bad.out, /ERROR {4}x\n {11}"x" does not end in a file extension/);
+  const asJson = JSON.parse((await run(['check', 'a.html', '--format', 'json'], page(good))).out) as { page: string; ok: boolean }[];
+  assert.deepEqual(asJson.map(({ page: name, ok }) => [name, ok]), [['a.html', true]]);
+});
+
+test('exits with 2 on wrong usage and when something cannot be reached', async () => {
+  const cases: [string[], RegExp, Partial<CliDeps>?][] = [
+    [[], /Give a file/],
+    [['check'], /Give a page/],
+    [['a.jpg', '--nope'], /--nope/],
+    [['a.jpg', '--format', 'xml'], /--format must be one of text, html, markdown, json, not "xml"/],
+    [['a.jpg', '--lang', 'de'], /--lang must be one of/],
+    [['a.jpg', 'b.jpg', '--author', 'x'], /one file only/],
+    [['a.jpg', '--file', 'b.jpg'], /option of "nisba check"/],
+    [['check', 'a.html', '--changes', 'x'], /--changes is not an option/],
+    [['check', 'a.html', '--format', 'html'], /--format must be one of text, json/],
+    [['a.jpg', '--timeout', 'soon'], /"timeoutMs" must be a whole number/],
+    [['a.jpg', '--user-agent', 'me'], /"userAgent" must name/],
+    [['check', 'a.html'], /Could not read a\.html: ENOENT/, { readFile: async () => { throw new Error('ENOENT'); } }],
+    [['check', 'https://blog.example/'], /answered with HTTP 404/, { fetch: stubFetch(() => new Response('', { status: 404 })).fetch }],
+    [['check', 'https://blog.example/'], /Could not read https:\/\/blog\.example\/: ENOTFOUND/, { fetch: async () => { throw new TypeError('fetch failed', { cause: new Error('ENOTFOUND') }); } }],
+    [['a.jpg'], /error "badvalue"/, { fetch: stubFetch(() => json({ error: { code: 'badvalue' } })).fetch }]
+  ];
+  for (const [args, message, deps] of cases) {
+    const { code, out, err } = await run(args, deps);
+    assert.equal(code, 2, args.join(' '));
+    assert.equal(out, '');
+    assert.match(err, message);
+    assert.equal(err.split('\n').length, 2);
+  }
+});
+
+test('prints names from outside without control characters', async () => {
+  const { fetch } = commonsWith(apiPage({ Artist: 'Eve&#27;[2J&#x202E;', ObjectName: 'a\u009Bb' }));
+  for (const format of ['text', 'html', 'markdown', 'json']) {
+    const { out } = await run(['Old mill.jpg', '--format', format], { fetch });
+    assert.doesNotMatch(out, /[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u202A-\u202E]/, format);
+  }
+});

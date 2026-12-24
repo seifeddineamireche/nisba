@@ -1,0 +1,29 @@
+name: Wrong credit
+description: nisba writes a wrong credit for a file, or finds none
+labels: ["credit"]
+body:
+  - type: input
+    id: file
+    attributes:
+      label: File
+      placeholder: "https://commons.wikimedia.org/wiki/File:Example.jpg"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What nisba writes
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What is correct, and where the page of the file says it
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: nisba version
+      placeholder: "output of nisba --version"

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-tests/
+coverage/
+*.tsbuildinfo
+*.log
+*.tgz
+.DS_Store
+Thumbs.db
+.env
+.env.*
+.next/
+.turbo/
+__pycache__/
