@@ -95,6 +95,8 @@ An image needs three things on the page:
 
 Files that need no credit, such as those in the public domain, always pass. A page also fails when it shows an image that Wikipedia hosts and Commons does not, because such images are often not free. And it fails when the licence or the author of an image is not clear on Commons, also when you wrote the credit yourself.
 
+Under an image you can also see notes, for example that somebody asked to delete it from Commons. A page does not fail because of a note.
+
 Pages of Wikipedia itself fail this check, although they are correct: there, a click on the image shows the credit.
 
 ### Exit codes
@@ -104,6 +106,8 @@ Pages of Wikipedia itself fail this check, although they are correct: there, a c
 | 0 | Every file has a credit. |
 | 1 | A credit is missing or cannot be written. |
 | 2 | Wrong usage, or a page or Wikimedia could not be reached. |
+
+When `nisba check` cannot read a page, it still checks the others and then exits with 2. With `--format json`, the `error` of that page says why.
 
 So the check can stop a build in CI:
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `nisba check` goes on when it cannot read a page: it checks the others and then exits with 2. In JSON, every page now has an `error`, which is `null` when the page was read.
+- `nisba check` asks Commons once for an image that many pages show, and not once for each page.
+- `nisba check` shows the notes of each image, such as a request to delete it from Commons. They do not make a page fail.
+
 ## 0.1.1 (2026-12-24)
 
 First release on npm, as `@seifeddineamireche/nisba`. The command is still `nisba`. Only the name of the package and the instructions for the installation changed.

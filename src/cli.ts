@@ -171,15 +171,27 @@ async function check(client: CommonsClient, pages: string[], values: Values, dep
   }
   const format = oneOf(values.format, ['text', 'json'] as const, '--format');
   const lang = language(values);
+  const commons = askOnce(client);
   let failed = false;
+  let unread = false;
   const answers: unknown[] = [];
   for (const page of pages) {
-    const html = await readPage(page, values['user-agent'] ?? DEFAULT_USER_AGENT, values.timeout, deps);
-    const result = await checkPage(client, html, { files: values.file ?? [] });
+    let html: string;
+    try {
+      html = await readPage(page, values['user-agent'] ?? DEFAULT_USER_AGENT, values.timeout, deps);
+    } catch (error) {
+      if (!(error instanceof NisbaError)) throw error;
+      unread = true;
+      deps.stderr(`nisba: ${oneLine(error.message)}\n`);
+      answers.push({ page, error: error.message, ok: false, images: [], notOnCommons: [], errors: [] });
+      continue;
+    }
+    const result = await checkPage(commons, html, { files: values.file ?? [] });
     if (!result.ok) failed = true;
     if (format === 'json') {
       answers.push({
         page,
+        error: null,
         ...result,
         errors: result.errors.map(({ file, error }) => ({ file, error: error.message }))
       });
@@ -188,7 +200,19 @@ async function check(client: CommonsClient, pages: string[], values: Values, dep
     }
   }
   if (format === 'json') deps.stdout(`${json(answers)}\n`);
-  return failed ? 1 : 0;
+  return unread ? 2 : failed ? 1 : 0;
+}
+
+/** Asks for each file once, because the pages of a site often show the same ones. */
+function askOnce(client: CommonsClient): Pick<CommonsClient, 'getMany'> {
+  const known = new Map<string, FileResult>();
+  return {
+    getMany: async (files) => {
+      const unknown = files.filter((file) => !known.has(file));
+      for (const result of await client.getMany(unknown)) known.set(result.input, result);
+      return files.flatMap((file) => known.get(file) ?? []);
+    }
+  };
 }
 
 const MISSING = {
@@ -205,11 +229,12 @@ function report(page: string, result: PageCheck, lang: CreditLanguage): string {
   for (const image of result.images) {
     if (image.ok) {
       lines.push(`  ok       ${image.file}${image.credit.creditRequired ? '' : ' (needs no credit)'}`);
-      continue;
+    } else {
+      lines.push(`  MISSING  ${image.file}`);
+      if (image.missing.length > 0) lines.push(`           missing: ${image.missing.map((part) => MISSING[part]).join(', ')}`);
+      lines.push(...suggestion(image.credit, lang).map((text) => `           ${text}`));
     }
-    lines.push(`  MISSING  ${image.file}`);
-    if (image.missing.length > 0) lines.push(`           missing: ${image.missing.map((part) => MISSING[part]).join(', ')}`);
-    lines.push(...suggestion(image.credit, lang).map((text) => `           ${text}`));
+    lines.push(...image.credit.warnings.map(({ message }) => `           note: ${oneLine(message)}`));
   }
   for (const address of result.notOnCommons) {
     lines.push(`  CHECK    ${oneLine(address)}`, '           not a file of Wikimedia Commons, so it is often not free');

@@ -102,6 +102,57 @@ test('reports pages that are right, empty or wrong', async () => {
   assert.deepEqual(asJson.map(({ page: name, ok }) => [name, ok]), [['a.html', true]]);
 });
 
+test('checks the other pages when one cannot be read, and exits with 2', async () => {
+  const good = `${PAGE}Amina B. <a href="https://creativecommons.org/licenses/by-sa/4.0/">x</a><a href="https://commons.wikimedia.org/wiki/File:Old_mill.jpg">y</a>`;
+  const site: Partial<CliDeps> = {
+    readFile: async (path) => {
+      if (path === 'gone.html') throw new Error('ENOENT');
+      return path === 'bad.html' ? PAGE : good;
+    }
+  };
+  const text = await run(['check', 'gone.html', 'bad.html', 'good.html'], site);
+  assert.equal(text.code, 2);
+  assert.match(text.out, /^bad\.html\n {2}MISSING {2}[^]*\ngood\.html\n {2}ok {7}File:Old mill\.jpg\n$/);
+  assert.equal(text.err, 'nisba: Could not read gone.html: ENOENT\n');
+
+  const asJson = await run(['check', 'good.html', 'gone.html', 'bad.html', '--format', 'json'], site);
+  assert.equal(asJson.code, 2);
+  const answers = JSON.parse(asJson.out) as { page: string; ok: boolean; error: string | null; images: unknown[] }[];
+  assert.deepEqual(
+    answers.map(({ page, ok, error, images }) => [page, ok, error, images.length]),
+    [
+      ['good.html', true, null, 1],
+      ['gone.html', false, 'Could not read gone.html: ENOENT', 0],
+      ['bad.html', false, null, 1]
+    ]
+  );
+});
+
+test('asks Commons once for an image that many pages show', async () => {
+  const { fetch, calls } = commonsWith(apiPage(), apiPage({}, 'File:Logo.svg'));
+  const logo = '<img src="https://upload.wikimedia.org/wikipedia/commons/b/bc/Logo.svg">';
+  const { code, out } = await run(['check', 'a.html', 'b.html', 'c.html', '--file', 'Gone.jpg'], {
+    fetch,
+    readFile: async (path) => (path === 'a.html' ? PAGE : PAGE + logo)
+  });
+  assert.equal(code, 1);
+  assert.deepEqual(calls.map(({ url }) => url.searchParams.get('titles')), ['File:Old mill.jpg|File:Gone.jpg', 'File:Logo.svg']);
+  assert.equal(out.match(/MISSING {2}File:Old mill\.jpg/g)?.length, 3);
+  assert.equal(out.match(/MISSING {2}File:Logo\.svg/g)?.length, 2);
+  assert.equal(out.match(/ERROR {4}Gone\.jpg/g)?.length, 3);
+});
+
+test('shows the notes of the images that it checks, and does not fail for them', async () => {
+  const { fetch } = commonsWith(apiPage({ DeletionReason: 'copyvio' }), apiPage({ Restrictions: 'trademarked' }, 'File:Logo.svg'));
+  const credited = `${PAGE}Amina B. <a href="https://creativecommons.org/licenses/by-sa/4.0/">x</a><a href="https://commons.wikimedia.org/wiki/File:Old_mill.jpg">y</a>`;
+  const good = await run(['check', 'a.html'], { fetch, readFile: async () => credited });
+  assert.equal(good.code, 0);
+  assert.match(good.out, /^a\.html\n {2}ok {7}File:Old mill\.jpg\n {11}note: Somebody asked to delete it from Commons[^\n]*\n$/);
+  const bad = await run(['check', 'a.html', '--file', 'Logo.svg'], { fetch, readFile: async () => '<p>' });
+  assert.equal(bad.code, 1);
+  assert.match(bad.out, /MISSING {2}File:Logo\.svg\n {11}missing: [^\n]*\n {11}add: [^\n]*\n {11}note: It shows a trademark/);
+});
+
 test('exits with 2 on wrong usage and when something cannot be reached', async () => {
   const cases: [string[], RegExp, Partial<CliDeps>?][] = [
     [[], /Give a file/],
