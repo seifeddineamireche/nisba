@@ -20,15 +20,20 @@ When a correct credit is not possible, for example because the page of the file 
 
 ## Install
 
-You need Node.js 20 or later. Install the `nisba` command from the [GitHub release](https://github.com/seifeddineamireche/nisba/releases):
+You need Node.js 20 or later. Try it without an installation:
 
 ```sh
-npm install -g --allow-remote=root https://github.com/seifeddineamireche/nisba/releases/download/v0.1.0/nisba-0.1.0.tgz
+npx @seifeddineamireche/nisba "File:Gatto europeo4.jpg"
 ```
 
-nisba is not on the npm registry, so `npx nisba` works only where you installed it. npm 12 installs from an address only with `--allow-remote`.
+Install the command, or add the library to a project:
 
-To use the library in a project, run the same command there without `-g`. There, `npx nisba` runs the command. For npm 12, also put `allow-remote=root` in the `.npmrc` of the project. nisba is an ES module: use `import`.
+```sh
+npm install -g @seifeddineamireche/nisba
+npm install @seifeddineamireche/nisba
+```
+
+nisba is an ES module: use `import`.
 
 ## Write a credit
 
@@ -113,7 +118,7 @@ PowerShell and cmd do not turn `*.html` into names. There, use Git Bash or name 
 This example is a whole program, for a file such as `credit.mjs`:
 
 ```ts
-import { CommonsClient, creditLine, checkPage } from 'nisba';
+import { CommonsClient, creditLine, checkPage } from '@seifeddineamireche/nisba';
 
 const commons = new CommonsClient({
   // Wikimedia requires a way to reach you.

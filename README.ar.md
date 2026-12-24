@@ -18,15 +18,20 @@ $ nisba "File:Gatto europeo4.jpg" --lang ar
 
 ## التثبيت
 
-تحتاج إلى Node.js 20 أو أحدث. ثبّت الأمر `nisba` من [إصدار GitHub](https://github.com/seifeddineamireche/nisba/releases):
+تحتاج إلى Node.js 20 أو أحدث. جرّبها من دون تثبيت:
 
 ```sh
-npm install -g --allow-remote=root https://github.com/seifeddineamireche/nisba/releases/download/v0.1.0/nisba-0.1.0.tgz
+npx @seifeddineamireche/nisba "File:Gatto europeo4.jpg"
 ```
 
-ليست nisba في سجل npm، فلا يعمل الأمر `npx nisba` إلا حيث ثبّتها. ولا يثبّت npm 12 من رابط إلا مع <code dir="ltr">--allow-remote</code>.
+ثبّت الأمر، أو أضف المكتبة إلى مشروعك:
 
-ولاستعمال المكتبة في مشروع، شغّل الأمر نفسه داخله من دون <code dir="ltr">-g</code>، ثم شغّل الأداة هناك بالأمر `npx nisba`. ومع npm 12 أضف أيضًا `allow-remote=root` إلى الملف <code dir="ltr">.npmrc</code> في المشروع. والمكتبة وحدة ES، فاستعمل معها `import`.
+```sh
+npm install -g @seifeddineamireche/nisba
+npm install @seifeddineamireche/nisba
+```
+
+والمكتبة وحدة ES، فاستعمل معها `import`.
 
 ## كتابة النسبة
 
@@ -119,7 +124,7 @@ nisba check public/*.html
 هذا المثال برنامج كامل، تضعه في ملف مثل `credit.mjs`:
 
 ```ts
-import { CommonsClient, creditLine, checkPage } from 'nisba';
+import { CommonsClient, creditLine, checkPage } from '@seifeddineamireche/nisba';
 
 const commons = new CommonsClient({
   // تشترط ويكيميديا طريقة للتواصل معك.

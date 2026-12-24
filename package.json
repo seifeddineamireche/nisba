@@ -1,12 +1,12 @@
 {
-  "name": "nisba",
-  "version": "0.1.0",
+  "name": "@seifeddineamireche/nisba",
+  "version": "0.1.1",
   "description": "Write correct credits for images from Wikimedia Commons, and check that a web page credits the ones it shows. Library and CLI, zero dependencies.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "nisba": "./dist/bin.js"
+    "nisba": "dist/bin.js"
   },
   "exports": {
     ".": {

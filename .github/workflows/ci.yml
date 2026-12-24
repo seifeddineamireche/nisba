@@ -57,5 +57,5 @@ jobs:
           cd "$TMP_DIR"
           npm init -y >/dev/null
           npm install --no-audit --no-fund "./$TARBALL"
-          node --input-type=module -e "import { creditLine } from 'nisba'; if (typeof creditLine !== 'function') process.exit(1); console.log('import ok');"
+          node --input-type=module -e "import { creditLine } from '@seifeddineamireche/nisba'; if (typeof creditLine !== 'function') process.exit(1); console.log('import ok');"
           npx --no-install nisba --version
