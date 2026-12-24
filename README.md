@@ -107,7 +107,7 @@ Pages of Wikipedia itself fail this check, although they are correct: there, a c
 | 1 | A credit is missing or cannot be written. |
 | 2 | Wrong usage, or a page or Wikimedia could not be reached. |
 
-When `nisba check` cannot read a page, it still checks the others and then exits with 2. With `--format json`, the `error` of that page says why.
+When `nisba check` cannot read a page, or Wikimedia does not answer for its images, it still checks the pages that it can and then exits with 2. With `--format json`, the `error` of a page says why it was not checked.
 
 So the check can stop a build in CI:
 

@@ -113,7 +113,7 @@ nisba check article.html --file "File:Gatto europeo4.jpg"
 
 </div>
 
-إذا تعذّرت على `nisba check` قراءة صفحة، فحص الصفحات الأخرى ثم خرج بالرمز 2. ومع <code dir="ltr">--format json</code> يذكر الحقل `error` لتلك الصفحة السبب.
+إذا تعذّرت على `nisba check` قراءة صفحة، أو لم تجب ويكيميديا عن صورها، فحص الصفحات التي يستطيع فحصها ثم خرج بالرمز 2. ومع <code dir="ltr">--format json</code> يذكر الحقل `error` للصفحة لماذا لم تُفحص.
 
 فيمكن للفحص أن يوقف البناء في CI:
 
