@@ -1,2 +1,2 @@
 /** The same as `version` in package.json, which a test checks. */
-export const VERSION = '0.1.1';
+export const VERSION = '0.2.0';

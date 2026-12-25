@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-25)
 
 - `nisba check` goes on when it cannot read a page, or when Wikimedia stops answering: it checks the pages that it can and then exits with 2. In JSON, every page now has an `error`, which is `null` when the page was checked.
 - `nisba check` reads all pages first and asks Commons for their images together, 20 in one request and each one once. Before, it sent at least one request for each page with images.

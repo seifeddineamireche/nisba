@@ -1,6 +1,6 @@
 {
   "name": "@seifeddineamireche/nisba",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Write correct credits for images from Wikimedia Commons, and check that a web page credits the ones it shows. Library and CLI, zero dependencies.",
   "type": "module",
   "main": "./dist/index.js",
