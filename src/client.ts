@@ -47,7 +47,7 @@ interface ApiAnswer {
 }
 
 /** The metadata is slow to make for Wikimedia, so it asks for a few files at a time. */
-const FILES_PER_REQUEST = 20;
+export const FILES_PER_REQUEST = 20;
 const LONGEST_TITLES = 4_000;
 const REQUESTS_AT_ONCE = 3;
 const LONGEST_WAIT_MS = 60_000;

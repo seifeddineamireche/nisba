@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `nisba check` goes on when it cannot read a page, or when Wikimedia stops answering: it checks the pages that it can and then exits with 2. In JSON, every page now has an `error`, which is `null` when the page was checked.
+- `nisba check` reads all pages first and asks Commons for their images together, 20 in one request and each one once. Before, it sent at least one request for each page with images.
+- `nisba check` shows the notes of each image, such as a request to delete it from Commons. They do not make a page fail.
+
 ## 0.1.1 (2026-12-24)
 
 First release on npm, as `@seifeddineamireche/nisba`. The command is still `nisba`. Only the name of the package and the instructions for the installation changed.

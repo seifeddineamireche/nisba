@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { CommonsClient, type FileResult } from './client.js';
+import { CommonsClient, FILES_PER_REQUEST, type FileResult } from './client.js';
 import type { Credit } from './credit.js';
 import { CommonsApiError, CreditError, InputError, NisbaError } from './errors.js';
 import { creditLine, type CreditLanguage, type CreditLineOptions } from './format.js';
 import { oneLine } from './html.js';
-import { checkPage, type PageCheck } from './page.js';
+import { checkPage, findCommonsImages, type PageCheck } from './page.js';
 import { VERSION } from './version.js';
 
 export interface CliDeps {
@@ -171,24 +171,69 @@ async function check(client: CommonsClient, pages: string[], values: Values, dep
   }
   const format = oneOf(values.format, ['text', 'json'] as const, '--format');
   const lang = language(values);
-  let failed = false;
-  const answers: unknown[] = [];
+  const named = values.file ?? [];
+  const read: { page: string; html: string | NisbaError }[] = [];
   for (const page of pages) {
-    const html = await readPage(page, values['user-agent'] ?? DEFAULT_USER_AGENT, values.timeout, deps);
-    const result = await checkPage(client, html, { files: values.file ?? [] });
-    if (!result.ok) failed = true;
-    if (format === 'json') {
-      answers.push({
-        page,
-        ...result,
-        errors: result.errors.map(({ file, error }) => ({ file, error: error.message }))
-      });
-    } else {
-      deps.stdout(report(page, result, lang));
+    try {
+      read.push({ page, html: await readPage(page, values['user-agent'] ?? DEFAULT_USER_AGENT, values.timeout, deps) });
+    } catch (error) {
+      if (!(error instanceof NisbaError)) throw error;
+      read.push({ page, html: error });
+    }
+  }
+  const shown = read.flatMap(({ html }) => (typeof html === 'string' ? findCommonsImages(html).files : []));
+  const commons = await askForAll(client, [...shown, ...named]);
+
+  let failed = false;
+  let unchecked = false;
+  const answers: unknown[] = [];
+  for (const { page, html } of read) {
+    try {
+      if (typeof html !== 'string') throw html;
+      const result = await checkPage(commons, html, { files: named });
+      if (!result.ok) failed = true;
+      if (format === 'text') deps.stdout(report(page, result, lang));
+      const errors = result.errors.map(({ file, error }) => ({ file, error: error.message }));
+      answers.push({ page, error: null, ...result, errors });
+    } catch (error) {
+      if (!(error instanceof NisbaError)) throw error;
+      unchecked = true;
+      const message = error === html ? error.message : `Could not check ${page}: ${error.message}`;
+      deps.stderr(`nisba: ${oneLine(message)}\n`);
+      answers.push({ page, error: message, ok: false, images: [], notOnCommons: [], errors: [] });
     }
   }
   if (format === 'json') deps.stdout(`${json(answers)}\n`);
-  return failed ? 1 : 0;
+  return unchecked ? 2 : failed ? 1 : 0;
+}
+
+/**
+ * Asks for the files of all pages together, each one once, and answers for each page from that. When
+ * Wikimedia does not answer, it asks no more, and only the pages that need the rest get the error.
+ */
+async function askForAll(client: CommonsClient, files: string[]): Promise<Pick<CommonsClient, 'getMany'>> {
+  const known = new Map<string, FileResult>();
+  const names = [...new Set(files)];
+  // Addresses can be of another wiki. They come last, so that Commons has answered when one fails.
+  const isAddress = (file: string): boolean => file.includes('//');
+  let refusal: CommonsApiError | undefined;
+  for (const list of [names.filter((file) => !isAddress(file)), names.filter(isAddress)]) {
+    for (let i = 0; i < list.length && !refusal; i += FILES_PER_REQUEST) {
+      try {
+        for (const result of await client.getMany(list.slice(i, i + FILES_PER_REQUEST))) known.set(result.input, result);
+      } catch (error) {
+        if (!(error instanceof CommonsApiError)) throw error;
+        refusal = error;
+      }
+    }
+  }
+  return {
+    getMany: async (wanted) => {
+      const found = wanted.flatMap((file) => known.get(file) ?? []);
+      if (refusal && found.length < wanted.length) throw refusal;
+      return found;
+    }
+  };
 }
 
 const MISSING = {
@@ -205,11 +250,12 @@ function report(page: string, result: PageCheck, lang: CreditLanguage): string {
   for (const image of result.images) {
     if (image.ok) {
       lines.push(`  ok       ${image.file}${image.credit.creditRequired ? '' : ' (needs no credit)'}`);
-      continue;
+    } else {
+      lines.push(`  MISSING  ${image.file}`);
+      if (image.missing.length > 0) lines.push(`           missing: ${image.missing.map((part) => MISSING[part]).join(', ')}`);
+      lines.push(...suggestion(image.credit, lang).map((text) => `           ${text}`));
     }
-    lines.push(`  MISSING  ${image.file}`);
-    if (image.missing.length > 0) lines.push(`           missing: ${image.missing.map((part) => MISSING[part]).join(', ')}`);
-    lines.push(...suggestion(image.credit, lang).map((text) => `           ${text}`));
+    lines.push(...image.credit.warnings.map(({ message }) => `           note: ${oneLine(message)}`));
   }
   for (const address of result.notOnCommons) {
     lines.push(`  CHECK    ${oneLine(address)}`, '           not a file of Wikimedia Commons, so it is often not free');
